@@ -137,9 +137,10 @@ try {
   // validation
   const bad = async (body, code, http = 400, token) => { const x = await json(await post(body, token)); assert.equal(x.http, http, JSON.stringify(body)); assert.equal(x.body.status, "error"); assert.equal(x.body.code, code); return x; };
   await bad({}, "invalid_request"); await bad({ question: "  " }, "invalid_request"); await bad({ question: 42 }, "invalid_request");
-  await bad({ question: "x".repeat(1001) }, "invalid_request"); await bad({ question: "a", depth: "profond" }, "invalid_request");
+  r = await json(await post({ question: "x".repeat(5000) })); assert.equal(r.http, 200, "pas de limite à 1000 caractères dans l'API");
+  await bad({ question: "x".repeat(100_001) }, "invalid_request"); await bad({ question: "a", depth: "profond" }, "invalid_request");
   await bad("pas du json{", "invalid_request"); await bad([], "invalid_request");
-  await bad({ question: "x".repeat(20000) }, "payload_too_large", 413);
+  await bad({ question: "x".repeat(600_000) }, "payload_too_large", 413);
   // authentification
   await bad({ question: "NOM" }, "unauthorized", 401, null);
   r = await bad({ question: "NOM" }, "unauthorized", 401, "mp_faux_jeton_faux_jeton_faux");
@@ -170,7 +171,7 @@ try {
   const st = r.body.components.schemas.AskResponse.properties.status.enum;
   assert.deepEqual(st, ["ok", "not_found", "out_of_scope", "refused"]);
   assert.deepEqual(r.body.components.schemas.AskRequest.properties.depth.enum, ["auto", "base"]);
-  assert.equal(openapiSpec().components.schemas.AskRequest.properties.question.maxLength, 1000);
+  assert.equal(openapiSpec().components.schemas.AskRequest.properties.question.maxLength, 100000);
   const docs = await fetch(`${BASE}/docs`);
   assert.equal(docs.status, 200); const html = await docs.text();
   assert.ok(html.includes("/api/v1/openapi.json") && html.includes("/api/v1/docs/scalar.js") && !/https?:\/\/cdn|jsdelivr/.test(html), "aucun script externe");

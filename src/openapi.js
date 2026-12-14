@@ -4,7 +4,7 @@ import { DEPTHS } from "./api-prompt.js";
 const err = (code, message) => ({ status: "error", code, message });
 const errorResponse = (description, example) => ({ description, content: { "application/json": { schema: { $ref: "#/components/schemas/Error" }, example } } });
 
-export function openapiSpec({ serverUrl = "/", maxQuestionChars = 1000 } = {}) {
+export function openapiSpec({ serverUrl = "/", maxQuestionChars = 100000 } = {}) {
   return {
     openapi: "3.1.0",
     info: {

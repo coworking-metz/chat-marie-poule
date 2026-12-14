@@ -123,5 +123,5 @@ curl -X POST https://<hôte>/api/v1/ask -H "Authorization: Bearer mp_…" -H "Co
   npm run api-token -- revoke <nom>
   npm run api-token -- list
   ```
-  Limite par jeton : 30 req/min par défaut (en mémoire) ; au-delà de `API_FAIL_PER_MIN` (20) jetons invalides par minute et par IP : 429. Variables : `API_TOKENS_FILE`, `API_FAIL_PER_MIN`.
+  Limite par jeton : 30 req/min par défaut (en mémoire) ; au-delà de `API_FAIL_PER_MIN` (20) jetons invalides par minute et par IP : 429. Pas de limite à 1000 caractères comme dans le chat : plafond technique de 100 000 caractères (`API_MAX_QUESTION_CHARS`). Variables : `API_TOKENS_FILE`, `API_FAIL_PER_MIN`, `API_MAX_QUESTION_CHARS`.
 - **Tests** : `test/api.mjs` (inclus dans `npm test`).

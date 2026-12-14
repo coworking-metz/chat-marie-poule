@@ -6,9 +6,11 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createTokenRegistry } from "./api-tokens.js";
 import { apiSystemPrompt, interpret, API_TOOLS, DEPTHS } from "./api-prompt.js";
-import { rateLimited, budgetExceeded, countQuestion, MAX_QUESTION_CHARS } from "./limits.js";
+import { rateLimited, budgetExceeded, countQuestion } from "./limits.js";
 import { openapiSpec } from "./openapi.js";
 
+// Plafond technique (et non la limite de 1000 caractères du chat) : seul un abus manifeste est refusé.
+export const API_MAX_QUESTION_CHARS = Number(process.env.API_MAX_QUESTION_CHARS) || 100_000;
 const FAIL_LIMIT = Number(process.env.API_FAIL_PER_MIN) || 20; // jetons invalides par minute et par IP
 const apiHits = new Map(), failHits = new Map();
 
@@ -31,7 +33,7 @@ export function createApiRouter({ chat, registry = createTokenRegistry(), system
   const router = express.Router();
 
   // Documentation : publique (aucun secret), pas de jeton requis.
-  router.get("/openapi.json", (req, res) => res.json(openapiSpec({ serverUrl: publicUrl, maxQuestionChars: MAX_QUESTION_CHARS })));
+  router.get("/openapi.json", (req, res) => res.json(openapiSpec({ serverUrl: publicUrl, maxQuestionChars: API_MAX_QUESTION_CHARS })));
   router.get("/docs", (req, res) => res.set({ "Content-Security-Policy": DOCS_CSP, "Cache-Control": "no-cache" }).type("html").send(DOCS_HTML));
   router.get("/docs/scalar.js", (req, res) => {
     const f = scalarFile();
@@ -51,11 +53,11 @@ export function createApiRouter({ chat, registry = createTokenRegistry(), system
     next();
   };
 
-  router.post("/ask", authenticate, express.json({ limit: "16kb" }), async (req, res) => {
+  router.post("/ask", authenticate, express.json({ limit: "512kb" }), async (req, res) => {
     const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
     const question = typeof body.question === "string" ? body.question.trim() : "";
     if (!question) return fail(res, 400, "invalid_request", "« question » est obligatoire (texte non vide).");
-    if (question.length > MAX_QUESTION_CHARS) return fail(res, 400, "invalid_request", `« question » est trop longue (${MAX_QUESTION_CHARS} caractères maximum).`);
+    if (question.length > API_MAX_QUESTION_CHARS) return fail(res, 400, "invalid_request", `« question » est trop longue (${API_MAX_QUESTION_CHARS} caractères maximum).`);
     const depth = body.depth === undefined ? "auto" : body.depth;
     if (!DEPTHS.includes(depth)) return fail(res, 400, "invalid_request", `« depth » doit valoir ${DEPTHS.map((d) => `"${d}"`).join(" ou ")}.`);
     if (budgetExceeded()) return fail(res, 503, "budget_exceeded", "Plafond de dépense quotidien atteint : réessayez demain.");

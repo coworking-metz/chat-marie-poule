@@ -102,3 +102,26 @@ Pour le reconstruire : placer les documents sources dans `docs/` (avec un `docs/
 
 ## Licence
 MIT, voir `LICENSE`.
+
+## API tierce (`/api/v1`)
+
+Permet à un autre service d'interroger l'IA du coworking, en JSON, derrière un jeton Bearer. Documentation interactive (Scalar) : `/api/v1/docs` ; spécification : `/api/v1/openapi.json`.
+
+```bash
+curl -X POST https://<hôte>/api/v1/ask -H "Authorization: Bearer mp_…" -H "Content-Type: application/json" \
+  -d '{"question":"Quel est le nom de l'\''association ?","depth":"base"}'
+# {"status":"ok","answer":"Coworking Metz","sources":[],"depth":"base","usage":{"input_tokens":5145,"output_tokens":9,"tools_used":0}}
+```
+
+- **Réponse** : toujours du JSON, `status` = `ok` | `not_found` | `out_of_scope` | `refused` (HTTP 200, `answer: null` hors `ok`) ; erreurs `{status:"error", code, message}` (400, 401, 413, 429, 502, 503).
+- **Profondeur** : `auto` (défaut) = socle compact + catalogue, le modèle lit des fiches s'il le faut (outils `lire_fiche`, `chercher`, `presence_en_direct`) ; `base` = socle seul, aucun outil, un seul appel court. Le socle compact est **dérivé de `context/INDEX.md`** (`src/api-context.js`) : rien à maintenir. Ordre de grandeur : ~5 000 tokens en `base`, ~9 000 en `auto` sans fiche (contre ~8 000 + prompt de chat pour Marie-Poule).
+- **Prompt** : `src/api-prompt.js` (réponse brute, sans Markdown ni politesse ; le modèle répond `[[INTROUVABLE]]`, `[[HORS_SUJET]]` ou `[[REFUS]]`, convertis en `status`). Aucune règle de confidentialité propre à l'API : le corpus est le seul filtre. Mêmes modèle et plafond de dépense global (`DAILY_BUDGET_USD`) que le chat. Sans état, aucun texte de question ni de réponse conservé, aucun compteur par client.
+- **Jetons** (`src/api-tokens.js`, fichier `data/api-tokens.json`, 0600, hash SHA-256 seulement ; relu à chaud) :
+  ```
+  npm run api-token -- create <nom> [--rpm 30]   # affiche le jeton une seule fois
+  npm run api-token -- rotate <nom>              # nouveau jeton, l'ancien meurt aussitôt
+  npm run api-token -- revoke <nom>
+  npm run api-token -- list
+  ```
+  Limite par jeton : 30 req/min par défaut (en mémoire) ; au-delà de `API_FAIL_PER_MIN` (20) jetons invalides par minute et par IP : 429. Variables : `API_TOKENS_FILE`, `API_FAIL_PER_MIN`.
+- **Tests** : `test/api.mjs` (inclus dans `npm test`).

@@ -60,11 +60,27 @@ export const MEMBER_TOOL_DEFS = [
   },
 ];
 
-/** Outils déclarés au modèle : ceux du corpus, plus ceux des membres si le serveur les fournit (`memberTools`). */
-export const toolDefsFor = (memberTools) => (memberTools ? [...TOOL_DEFS, ...MEMBER_TOOL_DEFS] : TOOL_DEFS);
+/**
+ * Outils déclarés au modèle : ceux du corpus, plus ceux des membres si le serveur les fournit (`memberTools`).
+ * `names` (facultatif, ex. l'API tierce) restreint la liste à ces noms ; un tableau vide = aucun outil.
+ */
+export const toolDefsFor = (memberTools, names) => {
+  const all = memberTools ? [...TOOL_DEFS, ...MEMBER_TOOL_DEFS] : TOOL_DEFS;
+  return names ? all.filter((t) => names.includes(t.name)) : all;
+};
 
-/** Exécute un outil : { ok, texte } (promesse). `input` doit déjà être un objet. `ctx.memberTools` : outils de la personne connectée. */
+/**
+ * Exécute un outil : { ok, texte } (promesse). `input` doit déjà être un objet. `ctx.memberTools` : outils de la personne connectée.
+ * `ctx.allowed` (tableau de noms) : tout autre outil est refusé même si le modèle l'appelle ; `ctx.onTool(name, input, résultat)` observe chaque appel.
+ */
 export async function execTool(name, input, ctx = {}) {
+  const out = await runTool(name, input, ctx);
+  try { ctx.onTool?.(name, input, out); } catch { /* l'observateur ne doit jamais casser une réponse */ }
+  return out;
+}
+
+async function runTool(name, input, ctx) {
+  if (ctx.allowed && !ctx.allowed.includes(name)) return { ok: false, texte: "Outil non disponible." };
   try {
     if (name === "mes_presences" && ctx.memberTools) {
       const mois = typeof input?.mois === "string" && input.mois ? input.mois : undefined;

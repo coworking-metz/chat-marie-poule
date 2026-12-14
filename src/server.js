@@ -22,6 +22,7 @@ const { memberPrompt } = await import("./prompt.js");
 const { cleanPdfMessages, conversationPdf } = await import("./pdf.js");
 const { parseCookies, serializeCookie } = await import("./auth.js");
 const anon = await import("./anon.js");
+const { createApiRouter } = await import("./api.js");
 
 const PORT = Number(process.env.PORT) || 3000;
 const CORS = (process.env.CORS_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -87,6 +88,9 @@ app.get("/api/anon-status", (req, res) => {
   const id = parseCookies(req.headers.cookie)[anon.ANON_COOKIE];
   res.json({ limite: anonLimiter.limited(id, req.ip), message: anon.LIMIT_MESSAGE });
 });
+
+// API tierce (Bearer, JSON, sans état) + documentation OpenAPI/Scalar ; sans client créé (npm run api-token), tout appel reçoit 401.
+app.use("/api/v1", createApiRouter({ chat }));
 
 app.get("/api/health", (req, res) => res.json({ ok: true, provider: PROVIDER, model: MODEL, profils: { membre: describe(PROFILES.membre), anonyme: describe(profileFor(PROFILES, false)), anonyme_distinct: !!PROFILES.anonyme }, fiches: fiches.size, ...publicStats() }));
 

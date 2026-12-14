@@ -9,8 +9,8 @@ const FALLBACKS = process.env.FALLBACKS !== "off";
 const asTools = (defs) => defs.map((t) => ({ name: t.name, description: t.description, ...(t.strict === false ? {} : { strict: true }), input_schema: t.parameters }));
 const TOOLS = asTools(toolDefsFor(false)), TOOLS_MEMBER = asTools(toolDefsFor(true));
 
-async function runTool(block, memberTools) {
-  const r = await execTool(block.name, block.input ?? {}, { memberTools });
+async function runTool(block, ctx) {
+  const r = await execTool(block.name, block.input ?? {}, ctx);
   return { type: "tool_result", tool_use_id: block.id, content: r.texte, ...(r.ok ? {} : { is_error: true }) };
 }
 
@@ -23,9 +23,12 @@ export function createRunner(profile) {
     ...(process.env.WORKSPACE_ID ? { defaultHeaders: { "anthropic-workspace-id": process.env.WORKSPACE_ID } } : {}),
   });
   const MODEL = profile.model, MAX_TOKENS = profile.maxTokens || 700, EFFORT = profile.effort, price = profile.price;
-  return async function* run(history, signal, { memberBlock, memberTools } = {}) {
+  // `system` (texte) remplace le prompt de Marie-Poule ; `tools` (noms) restreint les outils ; `onTool` observe leurs appels (API tierce).
+  return async function* run(history, signal, { memberBlock, memberTools, system: customSystem, tools: toolNames, onTool } = {}) {
     // Préfixe identique pour tous (mis en cache) ; le contexte du membre vient APRÈS, sans cache_control.
-    const system = [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral", ttl: "1h" } }];
+    const system = [{ type: "text", text: customSystem ?? systemPrompt(), cache_control: { type: "ephemeral", ttl: "1h" } }];
+    const toolList = toolNames ? asTools(toolDefsFor(memberTools, toolNames)) : memberTools ? TOOLS_MEMBER : TOOLS;
+    const ctx = { memberTools, allowed: toolNames, onTool };
     if (memberBlock) system.push({ type: "text", text: memberBlock });
     const messages = history.map((m) => ({ role: m.role, content: m.content }));
     try {
@@ -36,8 +39,7 @@ export function createRunner(profile) {
             max_tokens: MAX_TOKENS,
             system,
             messages,
-            tools: memberTools ? TOOLS_MEMBER : TOOLS,
-            tool_choice: { type: round < MAX_TOOL_ROUNDS ? "auto" : "none" },
+            ...(toolList.length ? { tools: toolList, tool_choice: { type: round < MAX_TOOL_ROUNDS ? "auto" : "none" } } : {}),
             output_config: { effort: EFFORT },
             ...(FALLBACKS ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
           },
@@ -70,7 +72,7 @@ export function createRunner(profile) {
         // Le texte de ce tour (narration avant l'outil) n'est pas la réponse : le client doit l'effacer.
         yield { type: "reset" };
         yield { type: "status", text: LABEL[uses[0].name] ?? "Consultation…" };
-        messages.push({ role: "user", content: await Promise.all(uses.map((u) => runTool(u, memberTools))) });
+        messages.push({ role: "user", content: await Promise.all(uses.map((u) => runTool(u, ctx))) });
       }
       yield { type: "done" };
     } catch (e) {

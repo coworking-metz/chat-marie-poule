@@ -14,12 +14,14 @@
     "crawl": "python3 scripts/crawl-sitemap.py",
     "build:index": "node scripts/build-index.mjs",
     "dev": "node --watch src/server.js",
-    "test": "node test/unit.mjs && node test/providers.mjs && node test/presence.mjs && node test/profiles.mjs && node test/server.mjs",
+    "test": "node test/unit.mjs && node test/providers.mjs && node test/presence.mjs && node test/profiles.mjs && node test/server.mjs && node test/api.mjs",
     "eval": "node test/run.mjs",
-    "compare": "node test/compare.mjs"
+    "compare": "node test/compare.mjs",
+    "api-token": "node scripts/api-token.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "@scalar/api-reference": "^1.88.0",
     "express": "^5.3.0",
     "pdfkit": "^0.21.0"
   },

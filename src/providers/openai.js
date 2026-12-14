@@ -109,8 +109,7 @@ async function* turn(cfg, messages, round, signal, tools = TOOLS) {
         stream_options: { include_usage: true },
         max_tokens: cfg.maxTokens,
         temperature: cfg.temperature,
-        tools,
-        tool_choice: round < MAX_TOOL_ROUNDS ? "auto" : "none",
+        ...(tools.length ? { tools, tool_choice: round < MAX_TOOL_ROUNDS ? "auto" : "none" } : {}), // sans outil : ni liste ni tool_choice (certains serveurs refusent une liste vide)
         ...(cfg.reasoningEffort ? { reasoning_effort: cfg.reasoningEffort } : {}),
       }),
       signal: ctl.signal,
@@ -171,14 +170,16 @@ export function createRunner(profile) {
   };
   if (!cfg.apiKey && cfg.baseUrl.includes("ovh.net")) console.error(`[chat] clé d'API absente (profil ${profile.name}) : les appels à OVH échoueront.`);
   const price = profile.price;
-  return async function* run(history, signal, { memberBlock, memberTools } = {}) {
+  // `system` (texte) remplace le prompt de Marie-Poule ; `tools` (noms) restreint les outils ; `onTool` observe leurs appels (API tierce).
+  return async function* run(history, signal, { memberBlock, memberTools, system: customSystem, tools: toolNames, onTool } = {}) {
     // Un seul message système (certains gabarits de modèles refusent plusieurs messages « system ») ;
     // le contexte du membre vient en dernier pour que le préfixe reste identique pour tous.
-    const system = systemPrompt() + (memberBlock ? `\n\n${memberBlock}` : "");
+    const system = (customSystem ?? systemPrompt()) + (memberBlock ? `\n\n${memberBlock}` : "");
+    const toolList = toolNames ? asTools(toolDefsFor(memberTools, toolNames)) : memberTools ? TOOLS_MEMBER : TOOLS;
     const messages = [{ role: "system", content: system }, ...history.map((m) => ({ role: m.role, content: m.content }))];
     try {
       for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-        const it = turn(cfg, messages, round, signal, memberTools ? TOOLS_MEMBER : TOOLS);
+        const it = turn(cfg, messages, round, signal, toolList);
         let r;
         for (;;) {
           const n = await it.next();
@@ -214,7 +215,7 @@ export function createRunner(profile) {
         if (r.text) yield { type: "reset" };
         yield { type: "status", text: LABEL[calls[0].name] ?? "Consultation…" };
         for (const c of calls) {
-          const out = c.parsed.erreur ? { ok: false, texte: c.parsed.erreur } : await execTool(c.name, c.parsed.input, { memberTools });
+          const out = c.parsed.erreur ? { ok: false, texte: c.parsed.erreur } : await execTool(c.name, c.parsed.input, { memberTools, allowed: toolNames, onTool });
           messages.push({ role: "tool", tool_call_id: c.id, name: c.name, content: out.ok ? out.texte : `Erreur : ${out.texte}` });
         }
       }
